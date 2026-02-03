@@ -160,22 +160,78 @@ export const sttLanguages = [
  * Available voices for Text-to-Speech (Neural voices)
  */
 export const ttsVoices = [
-  { name: 'en-US-JennyNeural', label: 'Jenny (US Female)' },
-  { name: 'en-US-GuyNeural', label: 'Guy (US Male)' },
-  { name: 'en-US-AriaNeural', label: 'Aria (US Female)' },
-  { name: 'en-US-DavisNeural', label: 'Davis (US Male)' },
-  { name: 'en-GB-SoniaNeural', label: 'Sonia (UK Female)' },
-  { name: 'en-GB-RyanNeural', label: 'Ryan (UK Male)' },
-  { name: 'en-AU-NatashaNeural', label: 'Natasha (AU Female)' },
-  { name: 'en-IN-NeerjaNeural', label: 'Neerja (India Female)' },
-  { name: 'es-ES-ElviraNeural', label: 'Elvira (Spanish Female)' },
-  { name: 'es-MX-DaliaNeural', label: 'Dalia (Mexican Female)' },
-  { name: 'fr-FR-DeniseNeural', label: 'Denise (French Female)' },
-  { name: 'de-DE-KatjaNeural', label: 'Katja (German Female)' },
-  { name: 'it-IT-ElsaNeural', label: 'Elsa (Italian Female)' },
-  { name: 'pt-BR-FranciscaNeural', label: 'Francisca (Brazilian Female)' },
-  { name: 'zh-CN-XiaoxiaoNeural', label: 'Xiaoxiao (Chinese Female)' },
-  { name: 'ja-JP-NanamiNeural', label: 'Nanami (Japanese Female)' },
-  { name: 'ko-KR-SunHiNeural', label: 'SunHi (Korean Female)' },
-  { name: 'hi-IN-SwaraNeural', label: 'Swara (Hindi Female)' },
+  { name: 'en-US-JennyNeural', label: 'Jenny (US Female)', lang: 'en' },
+  { name: 'en-US-GuyNeural', label: 'Guy (US Male)', lang: 'en' },
+  { name: 'en-US-AriaNeural', label: 'Aria (US Female)', lang: 'en' },
+  { name: 'en-US-DavisNeural', label: 'Davis (US Male)', lang: 'en' },
+  { name: 'en-GB-SoniaNeural', label: 'Sonia (UK Female)', lang: 'en' },
+  { name: 'en-GB-RyanNeural', label: 'Ryan (UK Male)', lang: 'en' },
+  { name: 'en-AU-NatashaNeural', label: 'Natasha (AU Female)', lang: 'en' },
+  { name: 'en-IN-NeerjaNeural', label: 'Neerja (India Female)', lang: 'en' },
+  { name: 'es-ES-ElviraNeural', label: 'Elvira (Spanish Female)', lang: 'es' },
+  { name: 'es-MX-DaliaNeural', label: 'Dalia (Mexican Female)', lang: 'es' },
+  { name: 'fr-FR-DeniseNeural', label: 'Denise (French Female)', lang: 'fr' },
+  { name: 'de-DE-KatjaNeural', label: 'Katja (German Female)', lang: 'de' },
+  { name: 'it-IT-ElsaNeural', label: 'Elsa (Italian Female)', lang: 'it' },
+  { name: 'pt-BR-FranciscaNeural', label: 'Francisca (Brazilian Female)', lang: 'pt' },
+  { name: 'zh-CN-XiaoxiaoNeural', label: 'Xiaoxiao (Chinese Female)', lang: 'zh-Hans' },
+  { name: 'ja-JP-NanamiNeural', label: 'Nanami (Japanese Female)', lang: 'ja' },
+  { name: 'ko-KR-SunHiNeural', label: 'SunHi (Korean Female)', lang: 'ko' },
+  { name: 'hi-IN-SwaraNeural', label: 'Swara (Hindi Female)', lang: 'hi' },
 ];
+
+/**
+ * Translate text using MyMemory Translation API (free, no key required)
+ * This is a fallback since Azure Translator requires key-based auth which is disabled by policy
+ * @param {string} text - Text to translate
+ * @param {string} fromLang - Source language code (e.g., 'en')
+ * @param {string} toLang - Target language code (e.g., 'es', 'fr', 'de')
+ * @returns {Promise<string>} - Translated text
+ */
+export async function translateText(text, fromLang, toLang) {
+  // If source and target languages are the same, return original text
+  if (fromLang === toLang || toLang === 'en') {
+    return text;
+  }
+
+  // Map language codes for the translation API
+  const langMap = {
+    'zh-Hans': 'zh-CN',
+    'pt': 'pt-BR',
+  };
+  
+  const targetLang = langMap[toLang] || toLang;
+  const sourceLang = langMap[fromLang] || fromLang;
+
+  try {
+    // Using MyMemory free translation API
+    const response = await fetch(
+      `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${sourceLang}|${targetLang}`
+    );
+
+    if (!response.ok) {
+      throw new Error(`Translation API error: ${response.status}`);
+    }
+
+    const result = await response.json();
+    
+    if (result.responseStatus === 200 && result.responseData?.translatedText) {
+      return result.responseData.translatedText;
+    } else {
+      throw new Error(result.responseDetails || 'Translation failed');
+    }
+  } catch (error) {
+    console.error('Translation error:', error);
+    throw new Error(`Translation failed: ${error.message}`);
+  }
+}
+
+/**
+ * Get the language code for a voice
+ * @param {string} voiceName - The voice name (e.g., 'es-ES-ElviraNeural')
+ * @returns {string} - Language code for translation (e.g., 'es')
+ */
+export function getVoiceLanguage(voiceName) {
+  const voice = ttsVoices.find(v => v.name === voiceName);
+  return voice?.lang || 'en';
+}

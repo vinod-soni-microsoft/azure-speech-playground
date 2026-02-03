@@ -3,6 +3,8 @@ import {
   isConfigured,
   startSpeechToText,
   textToSpeech,
+  translateText,
+  getVoiceLanguage,
   sttLanguages,
   ttsVoices,
 } from './speechService';
@@ -21,6 +23,9 @@ function App() {
   const [ttsText, setTtsText] = useState('Hello! Welcome to Azure Speech Playground. This is a test of the text-to-speech functionality.');
   const [selectedVoice, setSelectedVoice] = useState('en-US-JennyNeural');
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isTranslating, setIsTranslating] = useState(false);
+  const [translatedText, setTranslatedText] = useState('');
+  const [enableTranslation, setEnableTranslation] = useState(true);
   const synthesizerRef = useRef(null);
 
   // Status messages
@@ -80,7 +85,7 @@ function App() {
   };
 
   // Text to Speech handlers
-  const handleSpeak = () => {
+  const handleSpeak = async () => {
     if (!configured) {
       setTtsStatus({ type: 'error', message: 'Please configure your Azure Speech Service credentials in the .env file.' });
       return;
@@ -92,10 +97,31 @@ function App() {
     }
 
     setTtsStatus(null);
+    setTranslatedText('');
 
     try {
+      let textToSpeak = ttsText;
+      const targetLang = getVoiceLanguage(selectedVoice);
+
+      // Translate if the selected voice is not English and translation is enabled
+      if (enableTranslation && targetLang !== 'en') {
+        setIsTranslating(true);
+        setTtsStatus({ type: 'info', message: `Translating to ${targetLang}...` });
+        
+        try {
+          textToSpeak = await translateText(ttsText, 'en', targetLang);
+          setTranslatedText(textToSpeak);
+          setTtsStatus({ type: 'info', message: 'Translation complete. Speaking...' });
+        } catch (translationError) {
+          setTtsStatus({ type: 'error', message: `Translation failed: ${translationError.message}` });
+          setIsTranslating(false);
+          return;
+        }
+        setIsTranslating(false);
+      }
+
       synthesizerRef.current = textToSpeech(
-        ttsText,
+        textToSpeak,
         selectedVoice,
         () => {
           setIsSpeaking(true);
@@ -209,23 +235,30 @@ function App() {
       <div className="card">
         <h2>
           <span className="icon">🔊</span>
-          Text to Speech (TTS)
+          Text to Speech (TTS) with Translation
         </h2>
 
+        <div className="input-label">Enter English text:</div>
         <textarea
           className="tts-input"
           value={ttsText}
-          onChange={(e) => setTtsText(e.target.value)}
-          placeholder="Enter text to convert to speech..."
-          disabled={isSpeaking}
+          onChange={(e) => {
+            setTtsText(e.target.value);
+            setTranslatedText(''); // Clear translation when text changes
+          }}
+          placeholder="Enter English text to translate and convert to speech..."
+          disabled={isSpeaking || isTranslating}
         />
 
         <div className="tts-controls">
           <select
             className="voice-select"
             value={selectedVoice}
-            onChange={(e) => setSelectedVoice(e.target.value)}
-            disabled={isSpeaking}
+            onChange={(e) => {
+              setSelectedVoice(e.target.value);
+              setTranslatedText(''); // Clear translation when voice changes
+            }}
+            disabled={isSpeaking || isTranslating}
           >
             {ttsVoices.map((voice) => (
               <option key={voice.name} value={voice.name}>
@@ -234,13 +267,27 @@ function App() {
             ))}
           </select>
 
-          {!isSpeaking ? (
+          <label className="translation-toggle">
+            <input
+              type="checkbox"
+              checked={enableTranslation}
+              onChange={(e) => setEnableTranslation(e.target.checked)}
+              disabled={isSpeaking || isTranslating}
+            />
+            <span>🌐 Auto-translate to voice language</span>
+          </label>
+
+          {!isSpeaking && !isTranslating ? (
             <button
               className="btn btn-primary"
               onClick={handleSpeak}
               disabled={!configured || !ttsText.trim()}
             >
-              🔊 Speak
+              🔊 {enableTranslation && getVoiceLanguage(selectedVoice) !== 'en' ? 'Translate & Speak' : 'Speak'}
+            </button>
+          ) : isTranslating ? (
+            <button className="btn btn-secondary" disabled>
+              🔄 Translating...
             </button>
           ) : (
             <button className="btn btn-danger" onClick={handleStopSpeaking}>
@@ -248,6 +295,13 @@ function App() {
             </button>
           )}
         </div>
+
+        {translatedText && (
+          <div className="translated-text-box">
+            <div className="translated-label">🌐 Translated text ({getVoiceLanguage(selectedVoice)}):</div>
+            <div className="translated-content">{translatedText}</div>
+          </div>
+        )}
 
         {ttsStatus && (
           <div className={`status ${ttsStatus.type}`}>{ttsStatus.message}</div>
